@@ -1,0 +1,16 @@
+# OS & editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Local n8n data & exports (never commit credentials or SQLite DBs)
+n8n_data/
+*.sqlite
+*.sqlite-journal
+*.log
+tmp/
