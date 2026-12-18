@@ -6,9 +6,10 @@ Minimal n8n project for **Daily HKEX Announcements Morning Briefing (港股公�
 
 ## File Map
 
-- `docker-compose.yml` — Local n8n container on port `5678` (`TZ=Asia/Hong_Kong`, `GENERIC_TIMEZONE=Asia/Hong_Kong`).
+- `docker-compose.yml` — Local n8n (`5678`) + Postgres 16 (`hkex-postgres`) stack (`TZ=Asia/Hong_Kong`, `GENERIC_TIMEZONE=Asia/Hong_Kong`).
+- `init-db/01-briefings.sql` — Postgres schema for the `hkex_briefings` daily report archive table (`n8n_chat_histories` is auto-created by Postgres Chat Memory).
 - `workflows/tool-read-hkex-pdf.json` — Sub-workflow tool (`read_hkex_pdf`) that downloads an HKEX PDF, extracts text, and truncates to 12,000 characters.
-- `workflows/hkex-morning-briefing.json` — Main workflow with 08:30 HKT Schedule Trigger, Manual Trigger, and streaming Chat Trigger, calling HKEXnews `titleSearchServlet.do` and an AI Agent (`lmChatOpenAi` configured for OpenRouter/OpenAI-compatible APIs).
+- `workflows/hkex-morning-briefing.json` — Main workflow with 08:30 HKT Schedule Trigger, Manual Trigger, and streaming Chat Trigger (`loadPreviousSession: memory`), calling HKEXnews `titleSearchServlet.do`, AI Agent (`lmChatOpenAi` + `Postgres Chat Memory` + `read_hkex_pdf` + `read_past_briefings`), and archiving each briefing to Postgres.
 - `README.md` — Setup, import order, credential configuration, and usage instructions.
 
 ## Hard Boundaries
