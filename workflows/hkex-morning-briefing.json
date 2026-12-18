@@ -17,7 +17,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000001",
       "name": "Schedule Trigger (08:30 HKT)",
       "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
         240,
         200
@@ -51,7 +51,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000010",
       "name": "When chat message received",
       "type": "@n8n/n8n-nodes-langchain.chatTrigger",
-      "typeVersion": 1.4,
+      "typeVersion": 1.5,
       "webhookId": "hkex-morning-briefing-chat",
       "position": [
         240,
@@ -143,7 +143,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000003",
       "name": "Fetch HKEX Announcements",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "typeVersion": 4.5,
       "position": [
         500,
         300
@@ -224,7 +224,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000011",
       "name": "Postgres Chat Memory",
       "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
-      "typeVersion": 1.3,
+      "typeVersion": 1.4,
       "position": [
         620,
         620
@@ -269,7 +269,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000007",
       "name": "Tool: read_hkex_pdf",
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
-      "typeVersion": 2,
+      "typeVersion": 2.2,
       "position": [
         1040,
         560
@@ -288,7 +288,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000012",
       "name": "Tool: read_past_briefings",
       "type": "n8n-nodes-base.postgresTool",
-      "typeVersion": 2.6,
+      "typeVersion": 2.9,
       "position": [
         1260,
         560
@@ -311,7 +311,7 @@
       "id": "b1b2c3d4-2001-4000-8000-000000000013",
       "name": "Save Briefing to Postgres",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
+      "typeVersion": 2.9,
       "position": [
         1320,
         300
