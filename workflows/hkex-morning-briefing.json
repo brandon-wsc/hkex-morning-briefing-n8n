@@ -1,0 +1,369 @@
+{
+  "name": "Daily HKEX Announcements Morning Briefing (港股公告每日早報)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000001",
+      "name": "Schedule Trigger (08:30 HKT)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1b2c3d4-2001-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "initialMessages": "你好！輸入任何訊息（例如「今日早報」）即可即時抓取並整理最新港交所重點公告。",
+        "options": {
+          "title": "港股公告簡報助手",
+          "subtitle": "即時抓取最新 50 條港交所公告，由 AI 篩選並核實 PDF 重點數據",
+          "inputPlaceholder": "輸入「今日早報」或指定關注板塊...",
+          "responseMode": "streaming",
+          "customCss": ".chat-message { max-width: 85%; }\n.chat-message a { color: #0f62fe; text-decoration: underline; word-break: break-all; }"
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000010",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "webhookId": "hkex-morning-briefing-chat",
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sortDir",
+              "value": "0"
+            },
+            {
+              "name": "sortByOptions",
+              "value": "DateTime"
+            },
+            {
+              "name": "category",
+              "value": "0"
+            },
+            {
+              "name": "market",
+              "value": "SEHK"
+            },
+            {
+              "name": "stockId",
+              "value": "-1"
+            },
+            {
+              "name": "documentType",
+              "value": "-1"
+            },
+            {
+              "name": "searchType",
+              "value": "0"
+            },
+            {
+              "name": "lang",
+              "value": "ZH"
+            },
+            {
+              "name": "rowRange",
+              "value": "50"
+            },
+            {
+              "name": "t1code",
+              "value": "-2"
+            },
+            {
+              "name": "t2Gcode",
+              "value": "-2"
+            },
+            {
+              "name": "t2code",
+              "value": "-2"
+            },
+            {
+              "name": "fromDate",
+              "value": "={{ $now.minus({ days: 1 }).format('yyyyMMdd') }}"
+            },
+            {
+              "name": "toDate",
+              "value": "={{ $now.format('yyyyMMdd') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Referer",
+              "value": "https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000003",
+      "name": "Fetch HKEX Announcements",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json ?? {};\n\n// Handle cases where the HTTP response itself or its `result` field is a JSON string\nlet payload = raw;\nif (typeof raw === 'string') {\n  try {\n    payload = JSON.parse(raw);\n  } catch {\n    payload = {};\n  }\n}\n\nlet records = [];\nif (Array.isArray(payload.result)) {\n  records = payload.result;\n} else if (typeof payload.result === 'string' && payload.result.trim()) {\n  try {\n    const parsed = JSON.parse(payload.result);\n    if (Array.isArray(parsed)) {\n      records = parsed;\n    }\n  } catch {\n    records = [];\n  }\n} else if (Array.isArray(payload)) {\n  records = payload;\n}\n\nconst cleanField = (value) =>\n  String(value ?? '')\n    .replace(/<br\\s*\\/?>/gi, ' / ')\n    .replace(/<[^>]+>/g, '')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&#39;/g, \"'\")\n    .replace(/\\s+/g, ' ')\n    .trim();\n\nconst buildPdfUrl = (fileLink) => {\n  const link = String(fileLink ?? '').trim();\n  if (!link) return '';\n  if (/^https?:\\/\\//i.test(link)) return link;\n  return `https://www1.hkexnews.hk${link.startsWith('/') ? '' : '/'}${link}`;\n};\n\nconst announcements = records\n  .map((row) => {\n    const stockCode = cleanField(row.STOCK_CODE);\n    const stockName = cleanField(row.STOCK_NAME);\n    const title = cleanField(row.TITLE);\n    const dateTime = cleanField(row.DATE_TIME);\n    const pdfUrl = buildPdfUrl(row.FILE_LINK);\n\n    return { stockCode, stockName, title, dateTime, pdfUrl };\n  })\n  .filter((item) => item.title && item.pdfUrl);\n\nconst reportDate = $now.toFormat('yyyy-MM-dd');\nconst reportDateTime = $now.toFormat('yyyy-MM-dd HH:mm');\n\nlet userNote = '';\ntry {\n  const chatMsg = $('When chat message received').first()?.json?.chatInput;\n  if (typeof chatMsg === 'string' && chatMsg.trim()) {\n    userNote = `\\n\\n用戶附加指示：${chatMsg.trim()}`;\n  }\n} catch {}\n\nif (announcements.length === 0) {\n  return [\n    {\n      json: {\n        reportDate,\n        reportDateTime,\n        userNote,\n        count: 0,\n        announcementsMarkdown: '（過去 24 小時內未擷取到任何港交所公告）'\n      }\n    }\n  ];\n}\n\nconst header = '| # | 時間 | 股份代號 | 股份名稱 | 公告標題 | PDF 連結 |\\n| --- | --- | --- | --- | --- | --- |';\nconst rows = announcements.map((item, idx) => {\n  const esc = (s) => s.replace(/\\|/g, '\\\\|');\n  return `| ${idx + 1} | ${esc(item.dateTime || '-')} | ${esc(item.stockCode || '-')} | ${esc(item.stockName || '-')} | ${esc(item.title)} | ${item.pdfUrl} |`;\n});\n\nreturn [\n  {\n    json: {\n      reportDate,\n      reportDateTime,\n      userNote,\n      count: announcements.length,\n      announcementsMarkdown: `${header}\\n${rows.join('\\n')}`\n    }\n  }\n];\n"
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000004",
+      "name": "Normalize & Format Announcements",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=請審閱以下截至 {{ $json.reportDateTime }} HKT 的港交所（HKEX）最新公告清單（共 {{ $json.count }} 條），挑選最具新聞價值的 3 至 5 條公告，僅針對入選公告呼叫 `read_hkex_pdf` 工具核實關鍵數據，然後撰寫《港股公告簡報》：{{ $json.userNote }}\n\n{{ $json.announcementsMarkdown }}",
+        "options": {
+          "systemMessage": "你是一位資深香港財經新聞編輯，負責為散戶投資者撰寫每日《港股公告每日早報》（亦會於交易時段下午按需要手動加發簡報）。\n\n### 工作流程與選題準則\n1. 先通讀整份港交所公告清單，挑選 **3 至 5 條**對散戶投資者最具新聞價值與股價影響力的公告，重點關注：\n   - 盈喜 / 盈警（盈利預喜或盈利預警）\n   - 重要業績公布（全年、中期業績及重大派息/回購變動）\n   - 配股、供股、發行可換股債券等集資行動\n   - 重大收購、出售資產、私有化或業務重組\n   - 停牌、復牌進展、監管處分或重大訴訟\n2. 忽略例行及低新聞價值文件，例如：月報表（Monthly Return）、翌日披露報表（Next Day Disclosure Return）、例行董事會召開通知、股東大會通告及委任代表表格、一般性認股權證/牛熊證發行公告。\n3. **僅針對你挑選出來的 3 至 5 條公告**，呼叫 `read_hkex_pdf` 工具（傳入清單中完整的 `pdfUrl`）讀取 PDF 原文以核實核心數據（如溢利增減幅度、配售價及折讓、集資淨額、交易代價、復牌時間等）。切勿對未入選的例行公告呼叫工具。\n4. 嚴禁捏造任何未在公告原文或標題中出現的數字或事實；若 PDF 無法讀取，須如實註明僅根據公告標題整理。\n5. 若當日清單中確實沒有任何具新聞價值的重大公告，或清單為空，請直接且明確輸出「今日無重大異動」，切勿硬湊或編造新聞。\n\n### 輸出格式（簡潔香港繁體中文書面語，使用標準 Markdown）\n- 開頭以標題標示日期時間：`### 【港股公告簡報｜YYYY-MM-DD HH:mm HKT】`\n- 每條精選新聞包含：\n  1. **股份名稱（股份代號）**與一句簡潔新聞標題\n  2. 核心重點與已核實數據（2 至 3 句精煉書面語）\n  3. 必須使用標準 Markdown 可點擊連結格式列出原文：`[查看公告原文 PDF](完整pdfUrl)`，切勿用反引號包住連結\n- 保持版面清爽易讀，不需附加多餘開場白或結語。",
+          "maxIterations": 8,
+          "enableStreaming": true
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000005",
+      "name": "AI Agent (Editorial Selection)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1020,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "google/gemini-2.5-flash"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000006",
+      "name": "OpenRouter Chat Model (OpenAI API)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        940,
+        540
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter (OpenAI API)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "read_hkex_pdf",
+        "description": "Download and extract text from an HKEX announcement PDF. Call this tool ONLY for the 3-5 selected newsworthy announcements to verify exact figures and facts. Pass the exact pdfUrl from the announcement list.",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SUBWORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "pdfUrl": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('pdfUrl', 'The full HKEX announcement PDF URL from the announcement list', 'string') }}"
+          },
+          "matchingColumns": [
+            "pdfUrl"
+          ],
+          "schema": [
+            {
+              "id": "pdfUrl",
+              "displayName": "pdfUrl",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000007",
+      "name": "Tool: read_hkex_pdf",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Setup & Usage Notes\n1. **Sub-workflow link**: Import `workflows/tool-read-hkex-pdf.json` first, **Publish / Activate** it, then select it in the **Tool: read_hkex_pdf** node.\n2. **LLM (OpenAI-compatible / OpenRouter / OpenCode)**: Configure your **OpenAI API** credential with your API key and Base URL (`responsesApiEnabled` is `false`).\n3. **View reports in n8n Chat UI**: Publish this workflow, then click **Open chat** (or open `http://localhost:5678/webhook/hkex-morning-briefing-chat/chat`) and send any message to get a formatted Markdown briefing on demand.\n4. **Routine 08:30 HKT run**: Runs automatically every morning; view past scheduled briefings in **Executions** -> **AI Agent** -> `output`.",
+        "height": 220,
+        "width": 540,
+        "color": 5
+      },
+      "id": "b1b2c3d4-2001-4000-8000-000000000009",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -60
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger (08:30 HKT)": {
+      "main": [
+        [
+          {
+            "node": "Fetch HKEX Announcements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch HKEX Announcements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Fetch HKEX Announcements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch HKEX Announcements": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Format Announcements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Format Announcements": {
+      "main": [
+        [
+          {
+            "node": "AI Agent (Editorial Selection)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model (OpenAI API)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent (Editorial Selection)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool: read_hkex_pdf": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent (Editorial Selection)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Hong_Kong"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000002",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [
+    {
+      "name": "hkex"
+    },
+    {
+      "name": "briefing"
+    }
+  ]
+}
